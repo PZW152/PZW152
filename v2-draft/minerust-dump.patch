@@ -1,0 +1,86 @@
+diff --git a/src/main.rs b/src/main.rs
+index 03fbb95..dd4674a 100644
+--- a/src/main.rs
++++ b/src/main.rs
+@@ -1702,6 +1702,81 @@ fn main() {
+         dump(&args[2..]);
+         return;
+     }
++    if args.len() >= 8 && args[1] == "--dump-volume" {
++        // seed cx0 cz0 w h out : per chunk (row by row) blocks[65536] meta[65536] biomes[256]
++        use std::io::Write;
++        let a: Vec<i64> = args[2..7].iter().map(|v| v.parse().unwrap()).collect();
++        let mut w = world::server::ServerWorld::new(Arc::new(world::ChunkProvider::new(a[0])));
++        for i in -1..=a[3] {
++            for j in -1..=a[4] {
++                w.load_chunk((a[1] + i) as i32, (a[2] + j) as i32);
++            }
++        }
++        let mut out = std::io::BufWriter::new(std::fs::File::create(&args[7]).unwrap());
++        for j in 0..a[4] {
++            for i in 0..a[3] {
++                let c = &w.chunks[&((a[1] + i) as i32, (a[2] + j) as i32)];
++                out.write_all(&c.data.blocks[..]).unwrap();
++                out.write_all(&c.data.meta[..]).unwrap();
++                out.write_all(&c.data.biomes[..]).unwrap();
++            }
++        }
++        return;
++    }
++    if args.len() >= 8 && args[1] == "--dump-populated" {
++        // seed cx0 cz0 w h out : per column [top id, top meta, top y, floor id, floor y, biome]
++        use std::io::Write;
++        let a: Vec<i64> = args[2..7].iter().map(|v| v.parse().unwrap()).collect();
++        let mut w = world::server::ServerWorld::new(Arc::new(world::ChunkProvider::new(a[0])));
++        for i in 0..=a[3] {
++            for j in 0..=a[4] {
++                w.load_chunk((a[1] + i) as i32, (a[2] + j) as i32);
++            }
++        }
++        let mut out = std::io::BufWriter::new(std::fs::File::create(&args[7]).unwrap());
++        for j in 0..a[4] {
++            for i in 0..a[3] {
++                let c = &w.chunks[&((a[1] + i) as i32, (a[2] + j) as i32)];
++                for x in 0..16usize {
++                    for z in 0..16usize {
++                        let b = (x * 16 + z) * 256;
++                        let col = &c.data.blocks[b..b + 256];
++                        let top = (0..256).rev().find(|&y| col[y] != 0).unwrap_or(0);
++                        let floor = (0..256)
++                            .rev()
++                            .find(|&y| matches!(col[y] as u32, 1..=5 | 7 | 12..=16 | 24 | 35 | 43 | 45 | 48 | 80 | 82 | 98 | 110 | 159 | 172 | 174))
++                            .unwrap_or(0);
++                        out.write_all(&[col[top] as u8, c.data.meta[b + top] as u8, top as u8, col[floor] as u8, floor as u8, c.data.biomes[z * 16 + x] as u8]).unwrap();
++                    }
++                }
++            }
++        }
++        return;
++    }
++    if args.len() >= 9 && args[1] == "--dump-surface" {
++        // seed cx0 cz0 w h step out : per column [top id, top y, floor y, biome]
++        use std::io::Write;
++        let a: Vec<i64> = args[2..8].iter().map(|v| v.parse().unwrap()).collect();
++        let p = world::ChunkProvider::new(a[0]);
++        let mut out = std::io::BufWriter::new(std::fs::File::create(&args[8]).unwrap());
++        for j in 0..a[4] {
++            for i in 0..a[3] {
++                let c = p.provide_chunk((a[1] + i * a[5]) as i32, (a[2] + j * a[5]) as i32);
++                for x in 0..16usize {
++                    for z in 0..16usize {
++                        let col = &c.blocks[(x * 16 + z) * 256..(x * 16 + z) * 256 + 256];
++                        let top = (0..256).rev().find(|&y| col[y] != 0).unwrap_or(0);
++                        let floor = (0..256)
++                            .rev()
++                            .find(|&y| !matches!(col[y] as u32, 0 | 8 | 9 | 10 | 11 | 79))
++                            .unwrap_or(0);
++                        out.write_all(&[col[top] as u8, top as u8, floor as u8, c.biomes[z * 16 + x] as u8]).unwrap();
++                    }
++                }
++            }
++        }
++        return;
++    }
+     if args.len() >= 4 && args[1] == "--locate" {
+         locate(&args[2..]);
+         return;
